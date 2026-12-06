@@ -1,0 +1,119 @@
+name: Build Nursing Study Planner APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Create Capacitor Android wrapper
+        run: |
+          mkdir -p www
+          if [ -f index.html ]; then
+            cp index.html www/
+            [ -f manifest.json ] && cp manifest.json www/ || true
+            [ -f sw.js ] && cp sw.js www/ || true
+            [ -f icon-192.png ] && cp icon-192.png www/ || true
+            [ -f icon-512.png ] && cp icon-512.png www/ || true
+          else
+            cat << 'EOF' > www/index.html
+          <!doctype html>
+          <html lang="bn">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>My Study Planner — Nursing</title>
+            <style>
+              body{margin:0;background:#080910;color:#f7f7fb;font-family:system-ui,sans-serif;padding:20px}
+              .card{background:#14141d;border:1px solid #19c78a;border-radius:16px;padding:18px;margin-bottom:14px}
+              button{background:#19c78a;color:#080910;border:0;padding:12px 16px;border-radius:10px;font-weight:700;cursor:pointer;width:100%}
+              .q{margin-top:14px;background:#0d0e14;padding:14px;border-radius:12px;border:1px solid #30303b}
+              .opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;border-radius:8px;background:#171720;color:#fff;border:1px solid #383846}
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h2>🩺 My Study Planner — Nursing</h2>
+              <p>নার্সিং অ্যাডমিশন প্রস্তুতি ও ৫০-MCQ অনুশীলন</p>
+              <input id="gmail" placeholder="আপনার Gmail লিখুন" style="width:100%;padding:10px;border-radius:8px;border:1px solid #383846;background:#11121b;color:#fff;margin-bottom:10px;box-sizing:border-box">
+              <input id="topic" placeholder="শেষ করা টপিক লিখুন (যেমন: মানবদেহ)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #383846;background:#11121b;color:#fff;margin-bottom:10px;box-sizing:border-box">
+              <button onclick="gen50()">৫০টি নার্সিং MCQ তৈরি করুন</button>
+            </div>
+            <div id="quiz"></div>
+            <script>
+              const bank=[
+                ["মানবদেহের সবচেয়ে বড় গ্রন্থি কোনটি?",["যকৃত","অগ্ন্যাশয়","থাইরয়েড","পিটুইটারি"],0],
+                ["স্বাভাবিক রক্তচাপ কত?",["120/80 mmHg","140/90 mmHg","100/60 mmHg","150/100 mmHg"],0],
+                ["RBC-এর গড় আয়ুষ্কাল কত দিন?",["১২০ দিন","৬০ দিন","১৫ দিন","২০০ দিন"],0],
+                ["সার্বজনীন রক্তদাতা কোন গ্রুপ?",["O-","AB+","A+","B-"],0],
+                ["ইনসুলিন কোথা থেকে নিঃসৃত হয়?",["অগ্ন্যাশয়","বৃক্ক","যকৃত","পাকস্থলী"],0]
+              ];
+              function gen50(){
+                const t=document.getElementById('topic').value.trim()||'নার্সিং টপিক';
+                let html='<h3>'+t+' — ৫০ MCQ</h3>';
+                for(let i=0;i<50;i++){
+                  const b=bank[i%bank.length];
+                  html+='<div class="q"><b>'+(i+1)+'. '+b[0]+'</b>'+b[1].map((o,idx)=>'<button class="opt" onclick="alert(\''+(idx===b[2]?'সঠিক উত্তর!':'ভুল উত্তর, সঠিক: '+b[1][b[2]])+'\')">'+o+'</button>').join('')+'</div>';
+                }
+                document.getElementById('quiz').innerHTML=html;
+              }
+            </script>
+          </body>
+          </html>
+          EOF
+          fi
+
+          cat << 'EOF' > package.json
+          {
+            "name": "nursing-study-planner",
+            "version": "1.0.0",
+            "dependencies": {
+              "@capacitor/core": "^6.0.0",
+              "@capacitor/cli": "^6.0.0",
+              "@capacitor/android": "^6.0.0"
+            }
+          }
+          EOF
+
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.nursing.studyplanner",
+            "appName": "My Study Planner",
+            "webDir": "www"
+          }
+          EOF
+
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply Nursing Logo Icon if available
+        run: |
+          if [ -f icon-512.png ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              [ -d "$dir" ] && cp icon-512.png "$dir/ic_launcher.png" && cp icon-512.png "$dir/ic_launcher_round.png" || true
+            done
+          fi
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Study-Planner-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
